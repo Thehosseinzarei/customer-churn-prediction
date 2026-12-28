@@ -21,8 +21,31 @@ def sigmoid(z: float) -> float:
     return e / (1.0 + e)
 
 
+def _validate_labels(y, scores=None):
+    """Reject inputs that would otherwise be silently truncated/dropped.
+
+    zip() stops at the shorter sequence and the split below only picks
+    labels 0/1, so a length mismatch or a stray label (e.g. 2) used to
+    vanish from the data instead of raising.
+    """
+    if not len(y):
+        raise ValueError("y must not be empty")
+    if any(v not in (0, 1) for v in y):
+        raise ValueError("labels must be 0 or 1")
+    if scores is not None:
+        if len(scores) != len(y):
+            raise ValueError("y and scores must have the same length")
+        if any(not math.isfinite(s) or not 0.0 <= s <= 1.0 for s in scores):
+            raise ValueError("scores must be finite probabilities in [0, 1]")
+
+
 def stratified_split(X, y, test_ratio=0.25, seed=42):
     """Split keeping the churn rate (almost) equal in train and test."""
+    if len(X) != len(y):
+        raise ValueError("X and y must have the same length")
+    if not 0.0 < test_ratio < 1.0:
+        raise ValueError("test_ratio must be between 0 and 1 (exclusive)")
+    _validate_labels(y)
     rng = random.Random(seed)
     pos = [i for i, v in enumerate(y) if v == 1]
     neg = [i for i, v in enumerate(y) if v == 0]
@@ -91,6 +114,11 @@ class LogisticRegression:
         return self
 
     def predict_proba(self, X) -> list[float]:
+        if not self.weights_:
+            raise ValueError("model is not fitted yet; call fit() first")
+        if any(len(row) != len(self.weights_) for row in X):
+            raise ValueError(
+                f"expected {len(self.weights_)} features per row")
         return [sigmoid(self.bias_ + sum(wj * xj for wj, xj in zip(self.weights_, row)))
                 for row in X]
 
@@ -99,6 +127,10 @@ class LogisticRegression:
 
 
 def confusion_matrix(y_true, y_pred) -> dict:
+    _validate_labels(y_true)
+    _validate_labels(y_pred)
+    if len(y_true) != len(y_pred):
+        raise ValueError("y_true and y_pred must have the same length")
     tp = sum(1 for a, b in zip(y_true, y_pred) if a == 1 and b == 1)
     fp = sum(1 for a, b in zip(y_true, y_pred) if a == 0 and b == 1)
     tn = sum(1 for a, b in zip(y_true, y_pred) if a == 0 and b == 0)
@@ -108,6 +140,7 @@ def confusion_matrix(y_true, y_pred) -> dict:
 
 def roc_auc(y_true, scores) -> float:
     """AUC as P(score of a churner > score of a non-churner), ties = 0.5."""
+    _validate_labels(y_true, scores)
     pos = [s for y, s in zip(y_true, scores) if y == 1]
     neg = [s for y, s in zip(y_true, scores) if y == 0]
     if not pos or not neg:
@@ -128,6 +161,7 @@ def roc_auc(y_true, scores) -> float:
 
 
 def evaluate(y_true, scores, threshold=0.5) -> dict:
+    _validate_labels(y_true, scores)
     preds = [1 if s >= threshold else 0 for s in scores]
     cm = confusion_matrix(y_true, preds)
     tp, fp, tn, fn = cm["tp"], cm["fp"], cm["tn"], cm["fn"]

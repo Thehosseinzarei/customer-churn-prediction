@@ -51,6 +51,34 @@ class TestModelPieces(unittest.TestCase):
         self.assertEqual(roc_auc(y, [0.5, 0.5, 0.5, 0.5]), 0.5)
 
 
+class TestInputValidation(unittest.TestCase):
+    """Bad inputs must raise, not silently drop or truncate rows."""
+
+    def test_split_rejects_bad_ratio_labels_and_lengths(self):
+        X, y = [[float(i)] for i in range(10)], [0, 1] * 5
+        for ratio in (0, 1, 1.5, -0.1):
+            with self.assertRaises(ValueError, msg=str(ratio)):
+                stratified_split(X, y, ratio)
+        with self.assertRaises(ValueError):
+            stratified_split(X, [0, 1, 2] + [0] * 7, 0.25)
+        with self.assertRaises(ValueError):
+            stratified_split(X, y[:-1], 0.25)
+
+    def test_metrics_reject_mismatched_or_invalid_scores(self):
+        with self.assertRaises(ValueError):
+            evaluate([0, 1, 1], [0.1, 0.9])          # length mismatch
+        with self.assertRaises(ValueError):
+            evaluate([0, 1], [0.1, 1.5])            # not a probability
+        with self.assertRaises(ValueError):
+            roc_auc([0, 2], [0.1, 0.9])             # label not 0/1
+        with self.assertRaises(ValueError):
+            evaluate([], [])
+
+    def test_predict_before_fit_raises(self):
+        with self.assertRaises(ValueError):
+            LogisticRegression().predict_proba([[1.0, 2.0]])
+
+
 class TestEndToEnd(unittest.TestCase):
     def test_model_learns_the_signal(self):
         customers = generate_customers(6000, 42)

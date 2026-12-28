@@ -77,10 +77,12 @@ Churn drivers (standardised coefficient, + raises risk):
 
 ## Tests
 
-8 unit tests cover determinism, churn-rate plausibility, sigmoid
+11 unit tests cover determinism, churn-rate plausibility, sigmoid
 stability at extreme inputs, scaler centring, stratified-split rates,
-AUC on perfect/reversed/tied scores, and an end-to-end check that the
-model learns the signal (AUC > 0.75) with correctly signed coefficients.
+AUC on perfect/reversed/tied scores, input validation (bad split
+ratios, non-binary labels and length mismatches raise instead of
+silently dropping rows), and an end-to-end check that the model learns
+the signal (AUC > 0.75) with correctly signed coefficients.
 
 ## Project layout
 
